@@ -1,18 +1,18 @@
-import axios from 'axios'
+import axios from "axios";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: import.meta.env.VITE_API_URL || "/api",
   timeout: 15000,
   headers: {
-    'Content-Type': 'application/json',
+    "Content-Type": "application/json",
   },
-})
+});
 
 // Request interceptor
 api.interceptors.request.use(
   (config) => config,
-  (error) => Promise.reject(error)
-)
+  (error) => Promise.reject(error),
+);
 
 // Response interceptor
 api.interceptors.response.use(
@@ -21,20 +21,25 @@ api.interceptors.response.use(
     const message =
       error.response?.data?.message ||
       error.message ||
-      'Đã xảy ra lỗi không xác định.'
-    return Promise.reject(new Error(message))
-  }
-)
+      "Đã xảy ra lỗi không xác định.";
+    return Promise.reject(new Error(message));
+  },
+);
 
 // ─── Warranty APIs ───────────────────────────
-export const lookupWarranty = (q) => api.get(`/warranty/lookup?q=${encodeURIComponent(q)}`)
-export const getWarrantyById = (id) => api.get(`/warranty/${id}`)
-export const getWarrantyHistory = (imei) => api.get(`/warranty/history/${imei}`)
+export const lookupWarranty = (q) =>
+  api.get(`/warranty/lookup?q=${encodeURIComponent(q)}`);
+export const getWarrantyById = (id) => api.get(`/warranty/${id}`);
+export const getWarrantyHistory = (imei) =>
+  api.get(`/warranty/history/${imei}`);
 
 // ─── Request APIs ─────────────────────────────
-export const createWarrantyRequest = (data) => api.post('/warranty/request', data)
-export const getWarrantyRequest = (id) => api.get(`/warranty/request/${id}`)
-export const getAllRequests = (params) => api.get('/warranty/requests', { params })
-export const updateRequestStatus = (id, data) => api.patch(`/warranty/request/${id}/status`, data)
+export const createWarrantyRequest = (data) =>
+  api.post("/warranty/request", data);
+export const getWarrantyRequest = (id) => api.get(`/warranty/request/${id}`);
+export const getAllRequests = (params) =>
+  api.get("/warranty/requests", { params });
+export const updateRequestStatus = (id, data) =>
+  api.patch(`/warranty/request/${id}/status`, data);
 
-export default api
+export default api;

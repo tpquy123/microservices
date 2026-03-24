@@ -40,11 +40,7 @@ const productLines = [
   { name: 'iPhone', emoji: '📱' },
   { name: 'iPad', emoji: '⬜' },
   { name: 'MacBook', emoji: '💻' },
-  { name: 'Apple Watch', emoji: '⌚' },
-  { name: 'AirPods', emoji: '🎧' },
-  { name: 'Mac', emoji: '🖥️' },
-  { name: 'Apple TV', emoji: '📺' },
-  { name: 'HomePod', emoji: '🔊' },
+  { name: 'Accessory', emoji: '🎧' },
 ]
 
 export default function Home() {
@@ -114,8 +110,8 @@ export default function Home() {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
         <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-8">
           <h2 className="text-2xl font-bold text-white mb-2">Sản phẩm được hỗ trợ</h2>
-          <p className="text-neutral-400 mb-8">Toàn bộ hệ sinh thái Apple đều được bảo hành tại đây</p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-4">
+          <p className="text-neutral-400 mb-8">iPhone, iPad, MacBook và các phụ kiện chính hãng đều được bảo hành tại đây</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {productLines.map((p) => (
               <Link
                 key={p.name}
