@@ -1,7 +1,58 @@
+const axios = require('axios');
 const Product = require('../models/Product');
 const Warranty = require('../models/Warranty');
 const WarrantyRequest = require('../models/WarrantyRequest');
 const { v4: uuidv4 } = require('uuid');
+
+// ─────────────────────────────────────────────
+// HỖ TRỢ: ĐỒNG BỘ DỮ LIỆU TỪ WEB CHÍNH
+// ─────────────────────────────────────────────
+const fetchAndSyncProductFromMainWeb = async (searchTerm) => {
+  try {
+    const mainWebUrl = process.env.MAIN_WEB_API_URL;
+    if (!mainWebUrl) return null;
+
+    // Thử gọi API sang Web Chính để tra cứu
+    const response = await axios.get(`${mainWebUrl}/products/lookup?q=${searchTerm}`);
+    
+    // Nếu có dữ liệu trả về từ Web Chính
+    if (response.data && response.data.success && response.data.data) {
+      const externalData = response.data.data;
+      const externalProduct = externalData.product || externalData;
+
+      if (!externalProduct.imei) return null;
+
+      // 1. Tạo mới Product ở DB nội bộ của Web Bảo Hành
+      const newProduct = await Product.create({
+        name: externalProduct.name || 'Sản phẩm đồng bộ từ Web Chính',
+        imei: externalProduct.imei,
+        serial: externalProduct.serial || '',
+        orderCode: externalProduct.orderCode || '',
+        color: externalProduct.color || 'Mặc định',
+        storage: externalProduct.storage || '-',
+        purchaseDate: externalProduct.purchaseDate || new Date()
+      });
+
+      // 2. Tạo nhanh 1 Record Warranty mặc định 1 năm cho sản phẩm đồng bộ
+      const startDate = new Date(newProduct.purchaseDate);
+      const endDate = new Date(startDate);
+      endDate.setFullYear(endDate.getFullYear() + 1);
+
+      const newWarranty = await Warranty.create({
+        product: newProduct._id,
+        startDate: startDate,
+        endDate: endDate,
+        status: 'Active',
+        type: 'Standard 12 Months'
+      });
+
+      return { product: newProduct, warranty: newWarranty };
+    }
+  } catch (error) {
+    console.log(`[Sync] Không thể đồng bộ IMEI ${searchTerm} từ Web Chính:`, error.message);
+  }
+  return null;
+};
 
 // ─────────────────────────────────────────────
 // GET /api/warranty/lookup?q=<imei | serial | orderCode>
@@ -15,7 +66,7 @@ const lookupWarranty = async (req, res) => {
 
     const searchTerm = q.trim().toUpperCase();
 
-    const product = await Product.findOne({
+    let product = await Product.findOne({
       $or: [
         { imei: searchTerm },
         { serial: searchTerm },
@@ -23,15 +74,23 @@ const lookupWarranty = async (req, res) => {
       ],
     });
 
+    let warranty = null;
+
     if (!product) {
-      return res.status(404).json({ success: false, message: 'Không tìm thấy sản phẩm với thông tin đã nhập.' });
-    }
-
-    const warranty = await Warranty.findOne({ product: product._id })
-      .populate('product');
-
-    if (!warranty) {
-      return res.status(404).json({ success: false, message: 'Không tìm thấy thông tin bảo hành cho sản phẩm này.' });
+      // THỬ ĐỒNG BỘ: Nếu không tìm thấy ở DB nội bộ, thử gọi Web Chính
+      const syncedData = await fetchAndSyncProductFromMainWeb(searchTerm);
+      if (syncedData) {
+        product = syncedData.product;
+        warranty = syncedData.warranty;
+      } else {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy sản phẩm trên cả hệ thống nội bộ và Web Chính.' });
+      }
+    } else {
+      // Đã có ở DB nội bộ, tiến hành tìm Warranty
+      warranty = await Warranty.findOne({ product: product._id }).populate('product');
+      if (!warranty) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy thông tin bảo hành cho sản phẩm này.' });
+      }
     }
 
     return res.status(200).json({ success: true, data: { product, warranty } });
@@ -100,14 +159,23 @@ const createWarrantyRequest = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ thông tin bắt buộc.' });
     }
 
-    const product = await Product.findOne({ imei: imei.trim().toUpperCase() });
-    if (!product) {
-      return res.status(404).json({ success: false, message: 'Không tìm thấy sản phẩm với IMEI này.' });
-    }
+    let product = await Product.findOne({ imei: imei.trim().toUpperCase() });
+    let warranty = null;
 
-    const warranty = await Warranty.findOne({ product: product._id });
-    if (!warranty) {
-      return res.status(404).json({ success: false, message: 'Không tìm thấy thông tin bảo hành.' });
+    if (!product) {
+      // THỬ ĐỒNG BỘ: Nếu không tìm thấy, gọi sang Web Chính
+      const syncedData = await fetchAndSyncProductFromMainWeb(imei.trim().toUpperCase());
+      if (syncedData) {
+        product = syncedData.product;
+        warranty = syncedData.warranty;
+      } else {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy sản phẩm với IMEI này.' });
+      }
+    } else {
+      warranty = await Warranty.findOne({ product: product._id });
+      if (!warranty) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy thông tin bảo hành.' });
+      }
     }
 
     if (warranty.status === 'Expired') {
